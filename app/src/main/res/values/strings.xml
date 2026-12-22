@@ -1,0 +1,80 @@
+<resources>
+    <string name="app_name">Domolux Smart Panel</string>
+    <string name="brand_title">DOMOLUX</string>
+    <string name="brand_tagline">MAKE EVERY HOME SMART</string>
+    <string name="device_admin_description">Optional managed kiosk support enabling Lock Task Mode on dedicated Domolux wall-mounted tablets.</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Panel Installer Setup</string>
+    <string name="onboarding_subtitle">Configure your Home Assistant endpoints and protect installer settings with an administrator PIN.</string>
+    <string name="field_local_url">Local Home Assistant URL</string>
+    <string name="field_local_url_hint">http://192.168.1.50:8123</string>
+    <string name="field_external_url">External Home Assistant URL (optional)</string>
+    <string name="field_external_url_hint">https://home.yourdomain.com</string>
+    <string name="field_frontend_path">Domolux Frontend Path</string>
+    <string name="field_frontend_path_hint">/local/domolux/index.html</string>
+    <string name="field_access_token">Long-Lived Access Token (optional)</string>
+    <string name="field_access_token_hint">Encrypted in Android Keystore</string>
+    <string name="field_admin_pin">Administrator PIN (4–8 digits)</string>
+    <string name="field_admin_pin_confirm">Confirm Administrator PIN</string>
+    <string name="field_connection_pref">Connection Preference</string>
+    <string name="pref_local_first">Local First</string>
+    <string name="pref_local_only">Local Only</string>
+    <string name="pref_external_only">External Only</string>
+    <string name="action_test_connection">Test Connection</string>
+    <string name="action_save_launch">Save &amp; Launch Panel</string>
+    <string name="action_testing">Testing…</string>
+
+    <!-- Loading & Fallback -->
+    <string name="status_connecting_local">Connecting to local Home Assistant…</string>
+    <string name="status_connecting_external">Connecting to external Home Assistant…</string>
+    <string name="status_loading_frontend">Loading Domolux interface…</string>
+    <string name="status_switching_external">Local unreachable — switching to external endpoint…</string>
+    <string name="offline_title">Home Assistant Unavailable</string>
+    <string name="offline_subtitle">The panel could not reach your configured Home Assistant server. Automatic reconnection will continue quietly in the background.</string>
+    <string name="auth_error_title">Authentication Required</string>
+    <string name="auth_error_subtitle">Home Assistant rejected the session or access token. An installer must update the credentials in administrator settings.</string>
+    <string name="renderer_error_title">Display Engine Interrupted</string>
+    <string name="renderer_error_subtitle">The Android WebView renderer stopped unexpectedly. Tap below to safely restore the panel.</string>
+    <string name="action_retry">Retry Now</string>
+    <string name="action_switch_endpoint">Try Other Endpoint</string>
+    <string name="action_restore_panel">Restore Panel</string>
+    <string name="action_admin_settings">Installer Settings</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+
+    <!-- PIN Gate -->
+    <string name="pin_title">Administrator Access</string>
+    <string name="pin_subtitle">Enter the installer PIN to open panel settings.</string>
+    <string name="pin_error_incorrect">Incorrect PIN. Please try again.</string>
+    <string name="pin_error_locked">Too many attempts. Wait %1$d seconds.</string>
+    <string name="pin_action_unlock">Unlock</string>
+
+    <!-- Admin Settings -->
+    <string name="admin_title">Administrator Settings</string>
+    <string name="section_connection">Connection</string>
+    <string name="section_display">Display &amp; Kiosk</string>
+    <string name="section_security">Security &amp; Maintenance</string>
+    <string name="section_diagnostics">Diagnostics</string>
+    <string name="action_save_settings">Save &amp; Apply</string>
+    <string name="action_reconnect">Reconnect Now</string>
+    <string name="action_clear_auth">Clear Stored Token</string>
+    <string name="action_clear_cache">Clear Web Cache</string>
+    <string name="action_exit_kiosk">Exit Kiosk / App</string>
+    <string name="action_reset_setup">Reset Installer Setup</string>
+    <string name="action_change_pin">Update PIN</string>
+    <string name="label_keep_awake">Keep screen awake</string>
+    <string name="label_launch_boot">Launch on tablet boot</string>
+    <string name="label_lock_task">Kiosk Lock Task Mode</string>
+    <string name="label_auto_dim">Auto-dim idle delay</string>
+    <string name="label_brightness">Panel brightness</string>
+    <string name="label_orientation">Screen orientation</string>
+    <string name="orientation_landscape">Landscape</string>
+    <string name="orientation_portrait">Portrait</string>
+    <string name="orientation_auto">Automatic</string>
+    <string name="cd_brand_logo">Domolux Smart Panel logo</string>
+    <string name="cd_admin_trigger">Hidden installer access area</string>
+    <string name="cd_backspace">Delete last digit</string>
+    <string name="cd_visibility_toggle">Toggle secret visibility</string>
+    <string name="cd_back">Navigate back</string>
+</resources>

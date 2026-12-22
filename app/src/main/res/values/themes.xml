@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Immediate obsidian window background eliminates white/black flash on cold launch -->
+    <style name="Theme.DomoluxSmartPanel" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/domolux_obsidian</item>
+        <item name="android:statusBarColor">@color/domolux_obsidian</item>
+        <item name="android:navigationBarColor">@color/domolux_obsidian</item>
+        <item name="android:colorBackground">@color/domolux_obsidian</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

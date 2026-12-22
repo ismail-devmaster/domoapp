@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Domolux Smart Panel Network Security Configuration
+
+    - All TLS certificates are verified strictly against system trust anchors (no user CAs
+      and zero SSL bypasses).
+    - Cleartext HTTP is allowed at the platform policy layer ONLY so customer installations on
+      private RFC1918 LAN IPs (e.g., http://192.168.1.50:8123) can connect, because Android's
+      network_security_config XML does not support wildcard IP ranges or dynamic runtime hosts.
+    - At runtime, UrlSecurityValidator (enforced in BOTH OkHttp interceptor AND WebView
+      shouldOverrideUrlLoading / shouldInterceptRequest) strictly blocks ALL cleartext HTTP
+      traffic except to the exact configured Local Home Assistant host when it resolves to a
+      private LAN / mDNS address. Public/external hosts MUST use HTTPS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

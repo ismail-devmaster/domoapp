@@ -1,0 +1,6 @@
+{
+  "name": "Domolux Smart Panel",
+  "description": "Dedicated, lightweight, secure kiosk smart-home panel for displaying and operating the live Domolux Home Assistant interface on wall-mounted Android tablets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

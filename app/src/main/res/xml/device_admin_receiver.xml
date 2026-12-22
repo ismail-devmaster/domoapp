@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <!-- Minimal device admin policy; required only for optional Lock Task kiosk provisioning -->
+    </uses-policies>
+</device-admin>
