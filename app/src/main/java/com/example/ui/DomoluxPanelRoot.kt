@@ -31,10 +31,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.PanelScreenState
-import com.example.model.PinGateTarget
-import com.example.ui.components.PinGateOverlay
 import com.example.ui.screens.AdminSettingsScreen
-import com.example.ui.screens.AuthErrorFallbackScreen
 import com.example.ui.screens.LoadingFallbackScreen
 import com.example.ui.screens.OfflineFallbackScreen
 import com.example.ui.screens.OnboardingScreen
@@ -48,27 +45,23 @@ fun DomoluxPanelRoot(
   webViewController: DomoluxWebViewController,
   isIdleDimmed: Boolean,
   onWakeFromDim: () -> Unit,
-  onExitAuthorized: () -> Unit,
+  onOpenHomeSettings: () -> Unit,
+  onExitApp: () -> Unit,
 ) {
   val config by viewModel.config.collectAsStateWithLifecycle()
   val screenState by viewModel.screenState.collectAsStateWithLifecycle()
-  val showAdminSettings by viewModel.showAdminSettings.collectAsStateWithLifecycle()
-  val pinGateTarget by viewModel.pinGateTarget.collectAsStateWithLifecycle()
-  val pinError by viewModel.pinError.collectAsStateWithLifecycle()
-  val pinLockoutSeconds by viewModel.pinLockoutSeconds.collectAsStateWithLifecycle()
+  val showSettings by viewModel.showSettings.collectAsStateWithLifecycle()
   val isTesting by viewModel.isTesting.collectAsStateWithLifecycle()
   val testResult by viewModel.testResult.collectAsStateWithLifecycle()
   val diagnostics by viewModel.diagnostics.collectAsStateWithLifecycle()
   val loadCommand by viewModel.loadUrlEvent.collectAsStateWithLifecycle()
   val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
-  // Forward URL load commands to the single long-lived WebView
   LaunchedEffect(loadCommand?.nonce) {
     val cmd = loadCommand ?: return@LaunchedEffect
     webViewController.loadUrlIfChanged(cmd.url, forceReload = cmd.forceReload)
   }
 
-  // Auto-dismiss transient toast feedback
   LaunchedEffect(toastMessage) {
     if (toastMessage != null) {
       delay(2_600L)
@@ -76,13 +69,11 @@ fun DomoluxPanelRoot(
     }
   }
 
-  // Hidden 5-tap corner trigger to open installer PIN gate without cluttering Domolux UI
   var tapCount by remember { mutableIntStateOf(0) }
   var firstTapTimeMs by remember { mutableLongStateOf(0L) }
-  val adminTriggerDesc = stringResource(R.string.cd_admin_trigger)
+  val settingsTriggerDesc = stringResource(R.string.cd_settings_trigger)
 
   Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    // Keep the single long-lived WebView mounted whenever configured so state persists
     if (config.isConfigured && screenState !is PanelScreenState.Onboarding) {
       AndroidView(
         factory = {
@@ -102,7 +93,6 @@ fun DomoluxPanelRoot(
       )
     }
 
-    // Native state overlays layered cleanly above the single WebView
     when (val state = screenState) {
       is PanelScreenState.Onboarding -> {
         OnboardingScreen(
@@ -114,28 +104,16 @@ fun DomoluxPanelRoot(
       }
       is PanelScreenState.Loading -> {
         LoadingFallbackScreen(
-          endpoint = state.endpoint,
           statusMessage = state.statusMessage,
           progressPercent = state.progressPercent,
         )
       }
       is PanelScreenState.Offline -> {
         OfflineFallbackScreen(
-          endpoint = state.endpoint,
           reason = state.reason,
-          canSwitchEndpoint = state.canSwitchEndpoint,
           retryInSeconds = state.retryInSeconds,
-          onRetry = { viewModel.connectActiveEndpoint(forceReload = true) },
-          onSwitchEndpoint = viewModel::switchEndpointManually,
-          onOpenAdminSettings = { viewModel.requestPinGate(PinGateTarget.ADMIN_SETTINGS) },
-        )
-      }
-      is PanelScreenState.AuthError -> {
-        AuthErrorFallbackScreen(
-          endpoint = state.endpoint,
-          detail = state.detail,
-          onRetry = { viewModel.connectActiveEndpoint(forceReload = true) },
-          onOpenAdminSettings = { viewModel.requestPinGate(PinGateTarget.ADMIN_SETTINGS) },
+          onRetry = { viewModel.connectPanel(forceReload = true) },
+          onOpenSettings = viewModel::openSettings,
         )
       }
       is PanelScreenState.RendererError -> {
@@ -143,17 +121,17 @@ fun DomoluxPanelRoot(
           didCrash = state.didCrash,
           recoveryCount = state.recoveryCount,
           onRestore = viewModel::recoverFromRendererError,
-          onOpenAdminSettings = { viewModel.requestPinGate(PinGateTarget.ADMIN_SETTINGS) },
+          onOpenSettings = viewModel::openSettings,
         )
       }
       is PanelScreenState.Live -> {
-        // Pure unobstructed Domolux interface; invisible 5-tap corner trigger for installer access
+        // Hidden 5-tap corner trigger opens Panel Settings directly (no PIN gate)
         Box(
           modifier =
             Modifier.align(Alignment.TopEnd)
               .size(56.dp)
-              .semantics { contentDescription = adminTriggerDesc }
-              .testTag("hidden_admin_trigger")
+              .semantics { contentDescription = settingsTriggerDesc }
+              .testTag("hidden_settings_trigger")
               .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -167,55 +145,33 @@ fun DomoluxPanelRoot(
                 }
                 if (tapCount >= 5) {
                   tapCount = 0
-                  viewModel.requestPinGate(PinGateTarget.ADMIN_SETTINGS)
+                  viewModel.openSettings()
                 }
               }
         )
       }
     }
 
-    // Administrator Settings full-screen overlay
-    if (showAdminSettings) {
+    if (showSettings) {
       AdminSettingsScreen(
         config = config,
         diagnostics = diagnostics,
         isTesting = isTesting,
         testResult = testResult,
-        onClose = viewModel::closeAdminSettings,
+        onClose = viewModel::closeSettings,
         onTestConnection = viewModel::testConnection,
         onSaveSettings = viewModel::updateSettings,
-        onChangePin = viewModel::changePin,
-        onReconnectNow = { viewModel.connectActiveEndpoint(forceReload = true) },
-        onClearAuth = {
-          viewModel.clearStoredAuth()
-          webViewController.clearCookiesAndAuth()
-        },
-        onClearCache = {
-          webViewController.clearCache()
-        },
-        onExitKiosk = {
-          viewModel.closeAdminSettings()
-          viewModel.requestPinGate(PinGateTarget.EXIT_APP)
-        },
+        onReconnectNow = { viewModel.connectPanel(forceReload = true) },
+        onOpenHomeSettings = onOpenHomeSettings,
+        onClearCache = { webViewController.clearCache() },
+        onExitApp = onExitApp,
         onResetSetup = {
-          webViewController.clearCookiesAndAuth()
           webViewController.clearCache()
           viewModel.resetAllConfiguration()
         },
       )
     }
 
-    // PIN Gate overlay
-    if (pinGateTarget != null) {
-      PinGateOverlay(
-        errorMessage = pinError,
-        lockoutSeconds = pinLockoutSeconds,
-        onSubmitPin = { pin -> viewModel.submitPin(pin, onExitAuthorized) },
-        onDismiss = viewModel::dismissPinGate,
-      )
-    }
-
-    // Idle dimming veil (touch anywhere wakes smoothly without reloading WebView)
     if (isIdleDimmed && screenState is PanelScreenState.Live) {
       Box(
         modifier =
@@ -229,7 +185,6 @@ fun DomoluxPanelRoot(
       )
     }
 
-    // Lightweight transient status toast
     if (!toastMessage.isNullOrEmpty()) {
       Surface(
         shape = MaterialTheme.shapes.small,

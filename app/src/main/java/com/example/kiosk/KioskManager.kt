@@ -91,4 +91,62 @@ object KioskManager {
       }
       .getOrDefault(false)
   }
+
+  fun isDefaultHomeLauncher(context: Context): Boolean {
+    val homeIntent =
+      android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+        addCategory(android.content.Intent.CATEGORY_HOME)
+      }
+    val resolved =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        context.packageManager.resolveActivity(
+          homeIntent,
+          android.content.pm.PackageManager.ResolveInfoFlags.of(
+            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY.toLong()
+          ),
+        )
+      } else {
+        @Suppress("DEPRECATION")
+        context.packageManager.resolveActivity(
+          homeIntent,
+          android.content.pm.PackageManager.MATCH_DEFAULT_ONLY,
+        )
+      }
+    return resolved?.activityInfo?.packageName == context.packageName
+  }
+
+  fun openHomeSettings(activity: Activity) {
+    val roleHandled =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching {
+            val rm = activity.getSystemService(android.app.role.RoleManager::class.java)
+            if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) {
+              if (!rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) {
+                activity.startActivityForResult(
+                  rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME),
+                  REQUEST_CODE_HOME_ROLE,
+                )
+                true
+              } else {
+                false
+              }
+            } else {
+              false
+            }
+          }
+          .getOrDefault(false)
+      } else {
+        false
+      }
+
+    if (!roleHandled) {
+      val settingsIntent =
+        android.content.Intent(android.provider.Settings.ACTION_HOME_SETTINGS).apply {
+          addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      runCatching { activity.startActivity(settingsIntent) }
+    }
+  }
+
+  const val REQUEST_CODE_HOME_ROLE = 4101
 }

@@ -13,17 +13,10 @@ import android.webkit.WebView
 import com.example.BuildConfig
 import com.example.model.PanelConfig
 import com.example.security.UrlSecurityValidator
-import org.json.JSONObject
 
 /**
- * Owns the single long-lived, hardware-accelerated WebView instance for Domolux Smart Panel.
- *
- * Performance & reliability design:
- * - Instantiated once per Activity lifecycle and preserved across pause/resume & rotation.
- * - Uses hardware layer rendering with overscroll disabled and fixed 100% text zoom.
- * - Hardens file/content/mixed-content access and disables WebView debugging in release builds.
- * - Injects lightweight kiosk touch CSS (preserving form input selection) and optional
- *   origin-verified auth event delivery without exposing secrets via a global JS interface.
+ * Owns the single long-lived WebView instance for Domolux Smart Panel.
+ * Home Assistant authentication and WebSocket connectivity live inside the hosted HTML page.
  */
 class DomoluxWebViewController(
   private val context: Context,
@@ -32,15 +25,15 @@ class DomoluxWebViewController(
   private val onPageStarted: (String) -> Unit,
   private val onPageFinished: (String) -> Unit,
   private val onMainFrameError: (Int, String) -> Unit,
-  private val onAuthFailure: (Int, String) -> Unit,
   private val onBlockedNavigation: (String) -> Unit,
   private val onRendererGone: (Boolean) -> Unit,
-  private val onRequestAdminSettings: () -> Unit,
+  private val onRequestSettings: () -> Unit,
   private val onJsConnectionState: (String) -> Unit,
 ) {
 
   private var webView: WebView? = null
   private var lastLoadedUrl: String? = null
+  private var cachedPackageVersion: String? = null
 
   fun getOrCreateWebView(): WebView {
     webView?.let { return it }
@@ -62,14 +55,11 @@ class DomoluxWebViewController(
         setOnLongClickListener { true }
         isFocusable = true
         isFocusableInTouchMode = true
-        // Do NOT call setLayerType(View.LAYER_TYPE_HARDWARE, null) on WebView inside Compose
-        // AndroidView: Chromium manages its own GPU compositor, and forcing an extra offscreen
-        // Android hardware layer causes blank/black WebView frames on many devices and emulators.
+        // Do NOT force View.LAYER_TYPE_HARDWARE on WebView inside Compose AndroidView.
         configureSettings(settings)
         addJavascriptInterface(
           DomoluxJsBridge(
-            onRequestAdminSettings = onRequestAdminSettings,
-            onReportAuthError = { reason -> onAuthFailure(401, reason) },
+            onRequestSettings = onRequestSettings,
             onConnectionStateChanged = onJsConnectionState,
           ),
           BRIDGE_NAME,
@@ -85,12 +75,10 @@ class DomoluxWebViewController(
             onPageFinishedCallback = { url ->
               if (url != "about:blank") {
                 injectKioskErgonomicsCss(this)
-                deliverScopedAuthIfConfigured(this, url)
               }
               onPageFinished(url)
             },
             onMainFrameError = onMainFrameError,
-            onAuthFailure = onAuthFailure,
             onBlockedNavigation = onBlockedNavigation,
             onRendererGone = onRendererGone,
           )
@@ -114,7 +102,6 @@ class DomoluxWebViewController(
       databaseEnabled = true
       cacheMode = WebSettings.LOAD_DEFAULT
 
-      // Responsive tablet viewport with zero accidental pinch zoom
       useWideViewPort = true
       loadWithOverviewMode = true
       setSupportZoom(false)
@@ -122,12 +109,10 @@ class DomoluxWebViewController(
       displayZoomControls = false
       textZoom = 100
 
-      // Smooth smart-home audio/media & popup hardening
       mediaPlaybackRequiresUserGesture = false
       javaScriptCanOpenWindowsAutomatically = false
       setSupportMultipleWindows(false)
 
-      // Strict file/content/mixed-content hardening
       allowFileAccess = false
       allowContentAccess = false
       allowFileAccessFromFileURLs = false
@@ -138,14 +123,11 @@ class DomoluxWebViewController(
         safeBrowsingEnabled = true
       }
 
-      // Remove default wv token noise only slightly; keep honest Android WebView UA
       userAgentString = "$userAgentString DomoluxSmartPanel/${BuildConfig.VERSION_NAME}"
     }
   }
 
   private fun injectKioskErgonomicsCss(view: WebView) {
-    // Eliminates accidental text selection handles, tap callout flash, and pull-to-refresh glow
-    // while keeping text selection intact inside interactive input fields.
     val script =
       """
       (function() {
@@ -171,44 +153,12 @@ class DomoluxWebViewController(
     view.evaluateJavascript(script, null)
   }
 
-  private fun deliverScopedAuthIfConfigured(view: WebView, loadedUrl: String) {
-    val config = configProvider()
-    val token = config.accessToken
-    if (token.isBlank()) return
-
-    val allowed =
-      UrlSecurityValidator.isRequestPermitted(
-        candidateUrl = loadedUrl,
-        configuredLocalUrl = config.localUrl,
-        configuredExternalUrl = config.externalUrl,
-      )
-    if (!allowed) return
-
-    val quotedToken = JSONObject.quote(token)
-    val origin = UrlSecurityValidator.parseOrigin(loadedUrl)?.asOriginString() ?: return
-    val quotedOrigin = JSONObject.quote(origin)
-    // Deliver token strictly to verified main-frame configured HA origin via scoped event.
-    // Never logs token values or attaches them to unrelated origins.
-    val script =
-      """
-      (function() {
-        if (window.location.origin !== $quotedOrigin) return;
-        window.dispatchEvent(new CustomEvent('domolux:native-auth', {
-          detail: { origin: $quotedOrigin, token: $quotedToken }
-        }));
-      })();
-      """
-        .trimIndent()
-    view.evaluateJavascript(script, null)
-  }
-
   fun loadUrlIfChanged(targetUrl: String, forceReload: Boolean = false) {
     val config = configProvider()
     if (
       !UrlSecurityValidator.isRequestPermitted(
         candidateUrl = targetUrl,
-        configuredLocalUrl = config.localUrl,
-        configuredExternalUrl = config.externalUrl,
+        configuredPanelUrl = config.panelUrl,
       )
     ) {
       onBlockedNavigation(targetUrl)
@@ -220,11 +170,6 @@ class DomoluxWebViewController(
     }
     lastLoadedUrl = targetUrl
     view.loadUrl(targetUrl)
-  }
-
-  fun reload() {
-    val current = lastLoadedUrl ?: webView?.url ?: return
-    loadUrlIfChanged(current, forceReload = true)
   }
 
   fun onResume() {
@@ -241,14 +186,6 @@ class DomoluxWebViewController(
     webView?.clearHistory()
     WebStorage.getInstance().deleteAllData()
   }
-
-  fun clearCookiesAndAuth() {
-    CookieManager.getInstance().removeAllCookies(null)
-    CookieManager.getInstance().flush()
-    WebStorage.getInstance().deleteAllData()
-  }
-
-  private var cachedPackageVersion: String? = null
 
   fun webViewVersion(): String {
     cachedPackageVersion?.let { return it }

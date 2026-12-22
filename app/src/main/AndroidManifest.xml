@@ -28,15 +28,17 @@
             android:exported="true"
             android:hardwareAccelerated="true"
             android:launchMode="singleTask"
+            android:stateNotNeeded="true"
             android:theme="@style/Theme.DomoluxSmartPanel"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Allow optional selection as Home / Kiosk app on wall-mounted tablets -->
+            <!-- Allow selection as the tablet's default Home / Launcher app -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

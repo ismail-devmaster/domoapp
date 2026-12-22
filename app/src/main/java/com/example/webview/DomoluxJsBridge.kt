@@ -5,16 +5,10 @@ import com.example.BuildConfig
 
 /**
  * Narrowly scoped JavaScript bridge exposed as `window.DomoluxPanel`.
- *
- * Security boundaries:
- * - Exposes ZERO filesystem, shell, preference, or unrestricted Android APIs.
- * - Exposes ZERO stored credentials or access tokens.
- * - Only allows the hosted Domolux frontend to read basic panel metadata and signal
- *   non-sensitive lifecycle/auth/UI events back to the native shell.
+ * Exposes only non-sensitive panel metadata and safe settings/connection signals.
  */
 class DomoluxJsBridge(
-  private val onRequestAdminSettings: () -> Unit,
-  private val onReportAuthError: (String) -> Unit,
+  private val onRequestSettings: () -> Unit,
   private val onConnectionStateChanged: (String) -> Unit,
 ) {
 
@@ -24,14 +18,8 @@ class DomoluxJsBridge(
   }
 
   @JavascriptInterface
-  fun requestAdminSettings() {
-    onRequestAdminSettings()
-  }
-
-  @JavascriptInterface
-  fun reportAuthError(reason: String?) {
-    val safeReason = (reason ?: "Session rejected").take(140)
-    onReportAuthError(safeReason)
+  fun requestSettings() {
+    onRequestSettings()
   }
 
   @JavascriptInterface

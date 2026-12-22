@@ -18,11 +18,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.LockPerson
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -41,17 +39,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.model.ActiveEndpoint
 import com.example.ui.components.DomoluxAtmosphericBackground
 import com.example.ui.components.DomoluxBrandMark
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.DomoluxError
 import com.example.ui.theme.DomoluxGold
-import com.example.ui.theme.DomoluxWarning
 
 @Composable
 fun LoadingFallbackScreen(
-  endpoint: ActiveEndpoint,
   statusMessage: String,
   progressPercent: Int,
 ) {
@@ -74,12 +69,7 @@ fun LoadingFallbackScreen(
           modifier = Modifier.fillMaxWidth().height(4.dp).clip(MaterialTheme.shapes.small),
         )
         Spacer(modifier = Modifier.height(14.dp))
-        StatusPill(
-          label =
-            if (endpoint == ActiveEndpoint.NONE) statusMessage
-            else "${endpoint.name} · $statusMessage",
-          dotColor = DomoluxGold,
-        )
+        StatusPill(label = statusMessage, dotColor = DomoluxGold)
       }
     }
   }
@@ -87,13 +77,10 @@ fun LoadingFallbackScreen(
 
 @Composable
 fun OfflineFallbackScreen(
-  endpoint: ActiveEndpoint,
   reason: String,
-  canSwitchEndpoint: Boolean,
   retryInSeconds: Int?,
   onRetry: () -> Unit,
-  onSwitchEndpoint: () -> Unit,
-  onOpenAdminSettings: () -> Unit,
+  onOpenSettings: () -> Unit,
 ) {
   DomoluxAtmosphericBackground {
     Box(
@@ -114,9 +101,7 @@ fun OfflineFallbackScreen(
           DomoluxBrandMark(size = 64.dp, showTagline = false)
           Spacer(modifier = Modifier.height(16.dp))
           StatusPill(
-            label =
-              if (retryInSeconds != null) "${endpoint.name} OFFLINE · RETRY IN ${retryInSeconds}s"
-              else "${endpoint.name} OFFLINE",
+            label = if (retryInSeconds != null) "OFFLINE · RETRY IN ${retryInSeconds}s" else "OFFLINE",
             dotColor = DomoluxError,
           )
           Spacer(modifier = Modifier.height(14.dp))
@@ -165,109 +150,15 @@ fun OfflineFallbackScreen(
               Spacer(modifier = Modifier.width(6.dp))
               Text(stringResource(R.string.action_retry))
             }
-            if (canSwitchEndpoint) {
-              OutlinedButton(
-                onClick = onSwitchEndpoint,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.weight(1f).height(48.dp).testTag("offline_switch_button"),
-              ) {
-                Icon(
-                  Icons.Default.SwapHoriz,
-                  contentDescription = null,
-                  modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.action_switch_endpoint))
-              }
+            OutlinedButton(
+              onClick = onOpenSettings,
+              shape = MaterialTheme.shapes.small,
+              modifier = Modifier.weight(1f).height(48.dp).testTag("offline_settings_button"),
+            ) {
+              Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(stringResource(R.string.action_panel_settings))
             }
-          }
-          Spacer(modifier = Modifier.height(8.dp))
-          TextButton(
-            onClick = onOpenAdminSettings,
-            modifier = Modifier.height(48.dp).testTag("offline_admin_button"),
-          ) {
-            Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(stringResource(R.string.action_admin_settings))
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-fun AuthErrorFallbackScreen(
-  endpoint: ActiveEndpoint,
-  detail: String,
-  onRetry: () -> Unit,
-  onOpenAdminSettings: () -> Unit,
-) {
-  DomoluxAtmosphericBackground {
-    Box(
-      contentAlignment = Alignment.Center,
-      modifier =
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
-    ) {
-      Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, DomoluxWarning.copy(alpha = 0.5f)),
-        modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
-      ) {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          modifier = Modifier.padding(28.dp),
-        ) {
-          DomoluxBrandMark(size = 64.dp, showTagline = false)
-          Spacer(modifier = Modifier.height(16.dp))
-          Icon(
-            imageVector = Icons.Default.LockPerson,
-            contentDescription = null,
-            tint = DomoluxWarning,
-            modifier = Modifier.size(36.dp),
-          )
-          Spacer(modifier = Modifier.height(12.dp))
-          Text(
-            text = stringResource(R.string.auth_error_title),
-            style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center,
-          )
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(
-            text = stringResource(R.string.auth_error_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-          )
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(
-            text = "${endpoint.name} · $detail",
-            style = MaterialTheme.typography.labelSmall,
-            color = DomoluxWarning,
-            textAlign = TextAlign.Center,
-          )
-          Spacer(modifier = Modifier.height(22.dp))
-          Button(
-            onClick = onOpenAdminSettings,
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-              ),
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auth_admin_button"),
-          ) {
-            Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.action_admin_settings))
-          }
-          Spacer(modifier = Modifier.height(8.dp))
-          TextButton(
-            onClick = onRetry,
-            modifier = Modifier.height(48.dp).testTag("auth_retry_button"),
-          ) {
-            Text(stringResource(R.string.action_retry))
           }
         }
       }
@@ -280,7 +171,7 @@ fun RendererErrorFallbackScreen(
   didCrash: Boolean,
   recoveryCount: Int,
   onRestore: () -> Unit,
-  onOpenAdminSettings: () -> Unit,
+  onOpenSettings: () -> Unit,
 ) {
   DomoluxAtmosphericBackground {
     Box(
@@ -340,10 +231,10 @@ fun RendererErrorFallbackScreen(
           }
           Spacer(modifier = Modifier.height(8.dp))
           TextButton(
-            onClick = onOpenAdminSettings,
+            onClick = onOpenSettings,
             modifier = Modifier.height(48.dp),
           ) {
-            Text(stringResource(R.string.action_admin_settings))
+            Text(stringResource(R.string.action_panel_settings))
           }
         }
       }

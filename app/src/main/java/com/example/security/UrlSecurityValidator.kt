@@ -4,20 +4,14 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * Enforces strict origin, scheme, and path validation for Home Assistant endpoints
- * and WebView navigation.
- *
- * Security policy:
- * - Only http:// and https:// schemes are permitted for Home Assistant endpoints.
- * - Cleartext HTTP is restricted strictly to private LAN / mDNS addresses for Local HA
- *   installations; public/external URLs MUST use HTTPS.
- * - Cloud metadata address (169.254.169.254) is always rejected.
- * - WebView navigation is strictly allowlisted to configured HA origins (exact scheme,
- *   host, and effective port).
+ * Enforces strict URL, origin, and private-LAN cleartext validation for the Home Assistant
+ * base URL and always resolves the hosted panel to `/local/domolux/domolux.html`.
  */
 object UrlSecurityValidator {
 
-  private val ALLOWED_FRONTEND_SCHEMES = setOf("http", "https")
+  const val DOMOLUX_HTML_PATH = "/local/domolux/domolux.html"
+
+  private val ALLOWED_SCHEMES = setOf("http", "https")
   private val IPV4_REGEX = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
 
   data class ParsedOrigin(
@@ -32,7 +26,11 @@ object UrlSecurityValidator {
   }
 
   sealed interface ValidationResult {
-    data class Valid(val normalizedUrl: String, val origin: ParsedOrigin) : ValidationResult
+    data class Valid(
+      val normalizedBaseUrl: String,
+      val dashboardUrl: String,
+      val origin: ParsedOrigin,
+    ) : ValidationResult
     data class Invalid(val reason: String) : ValidationResult
   }
 
@@ -41,7 +39,7 @@ object UrlSecurityValidator {
     if (trimmed.isEmpty()) return null
     val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
     val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
-    if (scheme !in ALLOWED_FRONTEND_SCHEMES) return null
+    if (scheme !in ALLOWED_SCHEMES) return null
     val host = uri.host?.lowercase(Locale.ROOT) ?: return null
     if (host.isEmpty()) return null
     val port =
@@ -54,10 +52,14 @@ object UrlSecurityValidator {
     return ParsedOrigin(scheme = scheme, host = host, port = port)
   }
 
-  fun validateBaseUrl(rawUrl: String, allowPrivateHttp: Boolean): ValidationResult {
-    val trimmed = rawUrl.trim().trimEnd('/')
+  /**
+   * Validates the Home Assistant base URL (normalizing away any trailing slash or accidental path)
+   * and always builds the full dashboard URL with `/local/domolux/domolux.html`.
+   */
+  fun validatePanelUrl(rawUrl: String): ValidationResult {
+    val trimmed = rawUrl.trim()
     if (trimmed.isEmpty()) {
-      return ValidationResult.Invalid("URL cannot be empty")
+      return ValidationResult.Invalid("Home Assistant URL cannot be empty")
     }
     if (trimmed.contains(" ") || trimmed.contains("\n") || trimmed.contains("\r")) {
       return ValidationResult.Invalid("URL contains invalid whitespace")
@@ -78,65 +80,36 @@ object UrlSecurityValidator {
       return ValidationResult.Invalid("Address is not permitted")
     }
 
-    if (origin.scheme == "http") {
-      if (!allowPrivateHttp) {
-        return ValidationResult.Invalid("External Home Assistant URL must use HTTPS")
-      }
-      if (!isPrivateLanOrLocalHost(origin.host)) {
-        return ValidationResult.Invalid(
-          "Unencrypted HTTP is only allowed for private LAN or .local addresses"
-        )
-      }
+    if (origin.scheme == "http" && !isPrivateLanOrLocalHost(origin.host)) {
+      return ValidationResult.Invalid(
+        "Unencrypted HTTP is only allowed for private LAN or .local addresses"
+      )
     }
 
-    return ValidationResult.Valid(normalizedUrl = origin.asOriginString(), origin = origin)
+    val base = origin.asOriginString()
+    return ValidationResult.Valid(
+      normalizedBaseUrl = base,
+      dashboardUrl = base + DOMOLUX_HTML_PATH,
+      origin = origin,
+    )
   }
 
-  fun sanitizeFrontendPath(rawPath: String): String? {
-    val trimmed = rawPath.trim()
-    if (trimmed.isEmpty()) return "/local/domolux/index.html"
-    if (trimmed.contains("://") || trimmed.startsWith("//")) return null
-    if (trimmed.contains("\n") || trimmed.contains("\r") || trimmed.contains("\\")) return null
-    val withSlash = if (trimmed.startsWith("/")) trimmed else "/$trimmed"
-    val pathOnly = withSlash.substringBefore('?').substringBefore('#')
-    val segments = pathOnly.split('/')
-    if (segments.any { it == ".." }) return null
-    return withSlash
-  }
-
-  fun buildDashboardUrl(baseUrl: String, frontendPath: String): String? {
-    val origin = parseOrigin(baseUrl) ?: return null
-    val sanitizedPath = sanitizeFrontendPath(frontendPath) ?: return null
-    return origin.asOriginString() + sanitizedPath
-  }
-
-  fun isOriginAllowed(candidateUrl: String, allowedBaseUrls: Collection<String>): Boolean {
-    val candidate = parseOrigin(candidateUrl) ?: return false
-    return allowedBaseUrls.any { base ->
-      val allowed = parseOrigin(base)
-      allowed != null && allowed == candidate
-    }
+  fun buildDomoluxUrl(rawBaseOrFullUrl: String): String? {
+    val origin = parseOrigin(rawBaseOrFullUrl) ?: return null
+    return origin.asOriginString() + DOMOLUX_HTML_PATH
   }
 
   /**
-   * Guards outgoing cleartext HTTP calls at runtime: HTTP is only permitted when
-   * targeting the configured Local HA origin AND that host is a private LAN / mDNS host.
+   * Guards navigation and outgoing cleartext HTTP calls at runtime:
+   * - Only the exact configured Home Assistant origin is allowed for navigation.
+   * - Cleartext HTTP is only permitted when matching that configured private LAN/mDNS origin.
    */
-  fun isRequestPermitted(
-    candidateUrl: String,
-    configuredLocalUrl: String,
-    configuredExternalUrl: String,
-  ): Boolean {
+  fun isRequestPermitted(candidateUrl: String, configuredPanelUrl: String): Boolean {
     val candidate = parseOrigin(candidateUrl) ?: return false
-    val allowedOrigins =
-      listOfNotNull(
-        parseOrigin(configuredLocalUrl),
-        parseOrigin(configuredExternalUrl),
-      )
-    if (candidate !in allowedOrigins) return false
-    if (candidate.scheme == "http") {
-      val localOrigin = parseOrigin(configuredLocalUrl)
-      return candidate == localOrigin && isPrivateLanOrLocalHost(candidate.host)
+    val allowed = parseOrigin(configuredPanelUrl) ?: return false
+    if (candidate != allowed) return false
+    if (candidate.scheme == "http" && !isPrivateLanOrLocalHost(candidate.host)) {
+      return false
     }
     return true
   }

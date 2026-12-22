@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.kiosk.KioskManager
-import com.example.model.PinGateTarget
 import com.example.ui.DomoluxPanelRoot
 import com.example.ui.PanelViewModel
 import com.example.ui.theme.DomoluxSmartPanelTheme
@@ -26,7 +25,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Minimal dedicated kiosk Activity hosting a single long-lived WebView instance
- * wrapped in lightweight native Compose onboarding, fallback, and PIN-protected admin shells.
+ * displaying the hosted Domolux HTML interface.
  */
 class MainActivity : ComponentActivity() {
 
@@ -48,13 +47,12 @@ class MainActivity : ComponentActivity() {
         onPageStarted = viewModel::onWebPageStarted,
         onPageFinished = viewModel::onWebPageFinished,
         onMainFrameError = viewModel::onWebMainFrameError,
-        onAuthFailure = viewModel::onWebAuthFailure,
         onBlockedNavigation = viewModel::onBlockedNavigation,
         onRendererGone = { didCrash ->
           viewModel.onRendererGone(didCrash) { webViewController.destroyAndReset() }
         },
-        onRequestAdminSettings = {
-          runOnUiThread { viewModel.requestPinGate(PinGateTarget.ADMIN_SETTINGS) }
+        onRequestSettings = {
+          runOnUiThread { viewModel.openSettings() }
         },
         onJsConnectionState = { state ->
           runOnUiThread { viewModel.onJsConnectionState(state) }
@@ -66,22 +64,22 @@ class MainActivity : ComponentActivity() {
       lockTaskActive = KioskManager.isLockTaskActive(this),
     )
 
-    // Guard system back press so household users cannot accidentally leave the wall panel
     onBackPressedDispatcher.addCallback(
       this,
       object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-          when {
-            viewModel.pinGateTarget.value != null -> viewModel.dismissPinGate()
-            viewModel.showAdminSettings.value -> viewModel.closeAdminSettings()
-            viewModel.config.value.isConfigured -> viewModel.requestPinGate(PinGateTarget.EXIT_APP)
-            else -> finish()
+          if (viewModel.showSettings.value) {
+            viewModel.closeSettings()
+          } else if (!KioskManager.isDefaultHomeLauncher(this@MainActivity)) {
+            KioskManager.setLockTaskMode(this@MainActivity, false)
+            finish()
           }
         }
       },
     )
 
-    KioskManager.applyImmersiveMode(this)
+    // Apply saved orientation before setContent to avoid a mid-launch SurfaceSyncGroup resize
+    KioskManager.applyOrientation(this, viewModel.config.value.orientationMode)
 
     setContent {
       val config by viewModel.config.collectAsStateWithLifecycle()
@@ -100,7 +98,10 @@ class MainActivity : ComponentActivity() {
           dimmed = isIdleDimmed,
         )
         KioskManager.applyOrientation(this@MainActivity, config.orientationMode)
-        KioskManager.setLockTaskMode(this@MainActivity, config.lockTaskEnabled)
+        val lockTaskActive = KioskManager.isLockTaskActive(this@MainActivity)
+        if (config.lockTaskEnabled != lockTaskActive) {
+          KioskManager.setLockTaskMode(this@MainActivity, config.lockTaskEnabled)
+        }
         viewModel.updateRuntimeEnvironment(
           webViewVersion = webViewController.webViewVersion(),
           lockTaskActive = KioskManager.isLockTaskActive(this@MainActivity),
@@ -117,7 +118,10 @@ class MainActivity : ComponentActivity() {
             isIdleDimmed = false
             resetIdleTimer()
           },
-          onExitAuthorized = {
+          onOpenHomeSettings = {
+            KioskManager.openHomeSettings(this@MainActivity)
+          },
+          onExitApp = {
             KioskManager.setLockTaskMode(this@MainActivity, false)
             finish()
           },
@@ -145,7 +149,6 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
-    KioskManager.applyImmersiveMode(this)
     webViewController.onResume()
     resetIdleTimer()
   }
@@ -159,7 +162,6 @@ class MainActivity : ComponentActivity() {
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
     if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-      // Release transient WebView cache only under OS memory pressure
       webViewController.clearCache()
     }
   }

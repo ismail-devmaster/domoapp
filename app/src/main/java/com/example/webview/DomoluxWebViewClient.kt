@@ -15,10 +15,10 @@ import java.io.ByteArrayInputStream
 
 /**
  * Security-hardened WebViewClient for Domolux Smart Panel:
- * - Restricts top-level navigation strictly to configured Local/External Home Assistant origins.
- * - Blocks all cleartext HTTP sub-requests except to the configured private-LAN Local HA host.
+ * - Restricts top-level navigation strictly to the configured Domolux panel origin.
+ * - Blocks all cleartext HTTP traffic except to the configured private-LAN/mDNS origin.
  * - Strictly rejects all TLS/SSL certificate errors (never calls handler.proceed()).
- * - Distinguishes HTTP 401/403 authentication errors from unreachable server failures.
+ * - Tracks per-navigation main-frame errors so onPageFinished never hides an Offline error screen.
  * - Intercepts renderer process crashes cleanly without killing the Activity.
  */
 class DomoluxWebViewClient(
@@ -26,7 +26,6 @@ class DomoluxWebViewClient(
   private val onPageStartedCallback: (String) -> Unit,
   private val onPageFinishedCallback: (String) -> Unit,
   private val onMainFrameError: (errorCode: Int, description: String) -> Unit,
-  private val onAuthFailure: (httpStatus: Int, description: String) -> Unit,
   private val onBlockedNavigation: (String) -> Unit,
   private val onRendererGone: (didCrash: Boolean) -> Unit,
 ) : WebViewClient() {
@@ -39,8 +38,7 @@ class DomoluxWebViewClient(
     val allowed =
       UrlSecurityValidator.isRequestPermitted(
         candidateUrl = url,
-        configuredLocalUrl = config.localUrl,
-        configuredExternalUrl = config.externalUrl,
+        configuredPanelUrl = config.panelUrl,
       )
     if (!allowed) {
       onBlockedNavigation(url)
@@ -61,20 +59,16 @@ class DomoluxWebViewClient(
     val uri = request.url ?: return super.shouldInterceptRequest(view, request)
     val scheme = uri.scheme?.lowercase() ?: return blockedResponse()
 
-    // Block disallowed schemes entirely
     if (scheme == "file" || scheme == "content" || scheme == "javascript") {
       return blockedResponse()
     }
 
-    // Enforce private-LAN cleartext restriction on ALL HTTP traffic
     if (scheme == "http") {
       val config = configProvider()
-      val url = uri.toString()
       if (
         !UrlSecurityValidator.isRequestPermitted(
-          candidateUrl = url,
-          configuredLocalUrl = config.localUrl,
-          configuredExternalUrl = config.externalUrl,
+          candidateUrl = uri.toString(),
+          configuredPanelUrl = config.panelUrl,
         )
       ) {
         return blockedResponse()
@@ -131,20 +125,14 @@ class DomoluxWebViewClient(
     super.onReceivedHttpError(view, request, errorResponse)
     if (!request.isForMainFrame) return
     val status = errorResponse.statusCode
-    when (status) {
-      401,
-      403 -> {
-        hasMainFrameErrorForCurrentLoad = true
-        onAuthFailure(status, "Home Assistant rejected credentials (HTTP $status)")
-      }
-      in 500..599 -> {
-        hasMainFrameErrorForCurrentLoad = true
-        onMainFrameError(status, "Home Assistant server error (HTTP $status)")
-      }
-      404 -> {
-        hasMainFrameErrorForCurrentLoad = true
-        onMainFrameError(status, "Domolux frontend not found at configured path (HTTP 404)")
-      }
+    if (status >= 400) {
+      hasMainFrameErrorForCurrentLoad = true
+      val msg =
+        when (status) {
+          404 -> "Domolux page not found at configured URL (HTTP 404)"
+          else -> "Server returned HTTP $status"
+        }
+      onMainFrameError(status, msg)
     }
   }
 
@@ -154,7 +142,6 @@ class DomoluxWebViewClient(
   ): Boolean {
     val didCrash = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) detail.didCrash() else true
     onRendererGone(didCrash)
-    // Return true so the host process remains alive and recovers cleanly.
     return true
   }
 
