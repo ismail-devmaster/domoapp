@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -18,8 +19,9 @@ import okhttp3.Request
  */
 class ConnectionTester {
 
-  private val httpClient: OkHttpClient =
+  private val httpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
     OkHttpClient.Builder()
+      .connectionPool(ConnectionPool(1, 30, TimeUnit.SECONDS))
       .connectTimeout(4, TimeUnit.SECONDS)
       .readTimeout(5, TimeUnit.SECONDS)
       .callTimeout(7, TimeUnit.SECONDS)
@@ -27,6 +29,7 @@ class ConnectionTester {
       .followSslRedirects(true)
       .retryOnConnectionFailure(false)
       .build()
+  }
 
   suspend fun testPanelUrl(rawUrl: String): ConnectionTestResult =
     withContext(Dispatchers.IO) {

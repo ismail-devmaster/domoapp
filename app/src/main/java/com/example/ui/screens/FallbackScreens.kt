@@ -17,10 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -106,7 +105,7 @@ fun OfflineFallbackScreen(
           )
           Spacer(modifier = Modifier.height(14.dp))
           Icon(
-            imageVector = Icons.Default.CloudOff,
+            painter = painterResource(R.drawable.ic_cloud_off),
             contentDescription = null,
             tint = DomoluxError,
             modifier = Modifier.size(34.dp),
@@ -192,7 +191,7 @@ fun RendererErrorFallbackScreen(
           DomoluxBrandMark(size = 64.dp, showTagline = false)
           Spacer(modifier = Modifier.height(16.dp))
           Icon(
-            imageVector = Icons.Default.RestartAlt,
+            painter = painterResource(R.drawable.ic_restart_alt),
             contentDescription = null,
             tint = DomoluxGold,
             modifier = Modifier.size(36.dp),

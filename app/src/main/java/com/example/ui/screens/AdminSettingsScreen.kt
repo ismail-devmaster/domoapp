@@ -22,12 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Web
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +58,14 @@ import com.example.model.PanelConfig
 import com.example.ui.components.DomoluxAtmosphericBackground
 import com.example.ui.theme.DomoluxError
 import com.example.ui.theme.DomoluxSuccess
+
+private val AUTO_DIM_OPTIONS = listOf(0 to "Off", 2 to "2m", 5 to "5m", 15 to "15m")
+private val ORIENTATION_OPTIONS =
+  listOf(
+    OrientationMode.LANDSCAPE to R.string.orientation_landscape,
+    OrientationMode.PORTRAIT to R.string.orientation_portrait,
+    OrientationMode.AUTO to R.string.orientation_auto,
+  )
 
 @Composable
 fun AdminSettingsScreen(
@@ -152,7 +156,7 @@ fun AdminSettingsScreen(
               onValueChange = { panelUrl = it; statusMessage = null },
               label = { Text(stringResource(R.string.field_panel_url)) },
               placeholder = { Text(stringResource(R.string.field_panel_url_hint)) },
-              leadingIcon = { Icon(Icons.Default.Web, contentDescription = null) },
+              leadingIcon = { Icon(painterResource(R.drawable.ic_web), contentDescription = null) },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
               modifier = Modifier.fillMaxWidth().testTag("settings_panel_url"),
@@ -183,7 +187,7 @@ fun AdminSettingsScreen(
                 if (isTesting) {
                   CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 } else {
-                  Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Icon(painterResource(R.drawable.ic_network_check), contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(stringResource(R.string.action_test_connection))
@@ -212,7 +216,7 @@ fun AdminSettingsScreen(
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.weight(1f).height(48.dp).testTag("settings_save_button"),
               ) {
-                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(painterResource(R.drawable.ic_save), contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(stringResource(R.string.action_save_settings))
               }
@@ -269,7 +273,7 @@ fun AdminSettingsScreen(
               style = MaterialTheme.typography.bodyMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              listOf(0 to "Off", 2 to "2m", 5 to "5m", 15 to "15m").forEach { (mins, label) ->
+              AUTO_DIM_OPTIONS.forEach { (mins, label) ->
                 FilterChip(
                   selected = autoDimMinutes == mins,
                   onClick = { autoDimMinutes = mins },
@@ -282,18 +286,13 @@ fun AdminSettingsScreen(
               style = MaterialTheme.typography.bodyMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              listOf(
-                  OrientationMode.LANDSCAPE to R.string.orientation_landscape,
-                  OrientationMode.PORTRAIT to R.string.orientation_portrait,
-                  OrientationMode.AUTO to R.string.orientation_auto,
+              ORIENTATION_OPTIONS.forEach { (mode, labelRes) ->
+                FilterChip(
+                  selected = orientationMode == mode,
+                  onClick = { orientationMode = mode },
+                  label = { Text(stringResource(labelRes)) },
                 )
-                .forEach { (mode, labelRes) ->
-                  FilterChip(
-                    selected = orientationMode == mode,
-                    onClick = { orientationMode = mode },
-                    label = { Text(stringResource(labelRes)) },
-                  )
-                }
+              }
             }
           }
 
@@ -307,7 +306,7 @@ fun AdminSettingsScreen(
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.weight(1f).height(48.dp),
               ) {
-                Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(painterResource(R.drawable.ic_cleaning_services), contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(stringResource(R.string.action_clear_cache), maxLines = 1)
               }
@@ -332,7 +331,7 @@ fun AdminSettingsScreen(
               border = BorderStroke(1.dp, DomoluxError.copy(alpha = 0.5f)),
               modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_reset_button"),
             ) {
-              Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
+              Icon(painterResource(R.drawable.ic_delete_forever), contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(6.dp))
               Text(stringResource(R.string.action_reset_setup), maxLines = 1)
             }

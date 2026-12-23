@@ -34,6 +34,7 @@ class DomoluxWebViewController(
   private var webView: WebView? = null
   private var lastLoadedUrl: String? = null
   private var cachedPackageVersion: String? = null
+  private var hasClearedCacheThisSession = false
 
   fun getOrCreateWebView(): WebView {
     webView?.let { return it }
@@ -53,6 +54,12 @@ class DomoluxWebViewController(
         isVerticalScrollBarEnabled = false
         isLongClickable = false
         setOnLongClickListener { true }
+        isNestedScrollingEnabled = false
+        setScrollContainer(false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+          setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+        }
         isFocusable = true
         isFocusableInTouchMode = true
         // Do NOT force View.LAYER_TYPE_HARDWARE on WebView inside Compose AndroidView.
@@ -112,6 +119,11 @@ class DomoluxWebViewController(
       mediaPlaybackRequiresUserGesture = false
       javaScriptCanOpenWindowsAutomatically = false
       setSupportMultipleWindows(false)
+      setNeedInitialFocus(false)
+      setGeolocationEnabled(false)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        offscreenPreRaster = false
+      }
 
       allowFileAccess = false
       allowContentAccess = false
@@ -129,27 +141,13 @@ class DomoluxWebViewController(
 
   private fun injectKioskErgonomicsCss(view: WebView) {
     val script =
-      """
-      (function() {
-        if (!document.getElementById('domolux-kiosk-style')) {
-          var s = document.createElement('style');
-          s.id = 'domolux-kiosk-style';
-          s.textContent =
-            'html, body { overscroll-behavior: none !important; -webkit-tap-highlight-color: transparent !important; -webkit-touch-callout: none !important; user-select: none !important; -webkit-user-select: none !important; }' +
-            'input, textarea, select, [contenteditable="true"] { user-select: text !important; -webkit-user-select: text !important; }';
-          (document.head || document.documentElement).appendChild(s);
-        }
-        try {
-          var bodyBg = document.body ? window.getComputedStyle(document.body).backgroundColor : '';
-          var htmlBg = window.getComputedStyle(document.documentElement).backgroundColor;
-          var isTransparent = function(c) { return !c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)'; };
-          if (isTransparent(bodyBg) && isTransparent(htmlBg)) {
-            document.documentElement.style.backgroundColor = '#ffffff';
-          }
-        } catch (e) {}
-      })();
-      """
-        .trimIndent()
+      "(function(){var r=document.documentElement;if(r.dataset.dxR)return;r.dataset.dxR='1';" +
+        "var s=document.createElement('style');" +
+        "s.textContent='html,body{overscroll-behavior:none!important;-webkit-tap-highlight-color:transparent!important;-webkit-touch-callout:none!important;user-select:none!important;-webkit-user-select:none!important}input,textarea,select,[contenteditable=true]{user-select:text!important;-webkit-user-select:text!important}';" +
+        "(document.head||r).appendChild(s);" +
+        "var b=document.body?getComputedStyle(document.body).backgroundColor:'';" +
+        "var h=getComputedStyle(r).backgroundColor;" +
+        "if((!b||b==='transparent'||b==='rgba(0, 0, 0, 0)')&&(!h||h==='transparent'||h==='rgba(0, 0, 0, 0)'))r.style.backgroundColor='#fff';})();"
     view.evaluateJavascript(script, null)
   }
 
@@ -172,8 +170,11 @@ class DomoluxWebViewController(
     if (forceReload) {
       view.stopLoading()
     }
-    // Clear HTTP cache only so localStorage and cookies inside domolux.html remain intact.
-    view.clearCache(true)
+    // Clear HTTP cache on first session load and forced refreshes (keeps localStorage/cookies intact).
+    if (forceReload || !hasClearedCacheThisSession) {
+      view.clearCache(true)
+      hasClearedCacheThisSession = true
+    }
     val requestUrl = if (forceReload) appendCacheBuster(targetUrl) else targetUrl
     view.loadUrl(requestUrl, NO_CACHE_HEADERS)
   }
@@ -184,7 +185,13 @@ class DomoluxWebViewController(
   }
 
   fun onPause() {
+    webView?.pauseTimers()
     webView?.onPause()
+  }
+
+  /** Clears only HTTP disk/RAM cache — safe under memory pressure without wiping localStorage. */
+  fun clearHttpCache() {
+    webView?.clearCache(true)
   }
 
   fun clearCache() {
@@ -213,6 +220,7 @@ class DomoluxWebViewController(
     val old = webView
     webView = null
     lastLoadedUrl = null
+    hasClearedCacheThisSession = false
     old?.let { view ->
       (view.parent as? ViewGroup)?.removeView(view)
       view.stopLoading()

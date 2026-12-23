@@ -28,22 +28,22 @@ object KioskManager {
   }
 
   fun applyKeepScreenAwake(activity: Activity, keepAwake: Boolean) {
-    if (keepAwake) {
-      activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    } else {
-      activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+    val isSet = (activity.window.attributes.flags and flag) != 0
+    if (keepAwake && !isSet) {
+      activity.window.addFlags(flag)
+    } else if (!keepAwake && isSet) {
+      activity.window.clearFlags(flag)
     }
   }
 
   fun applyBrightness(activity: Activity, percent: Int, dimmed: Boolean = false) {
+    val target = if (dimmed) 0.08f else (percent.coerceIn(10, 100) / 100f)
     val lp = activity.window.attributes
-    lp.screenBrightness =
-      if (dimmed) {
-        0.08f
-      } else {
-        (percent.coerceIn(10, 100) / 100f)
-      }
-    activity.window.attributes = lp
+    if (lp.screenBrightness != target) {
+      lp.screenBrightness = target
+      activity.window.attributes = lp
+    }
   }
 
   fun applyOrientation(activity: Activity, mode: OrientationMode) {

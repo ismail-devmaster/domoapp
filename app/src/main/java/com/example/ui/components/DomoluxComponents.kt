@@ -37,21 +37,18 @@ import com.example.ui.theme.DomoluxGold
 import com.example.ui.theme.DomoluxObsidian
 import com.example.ui.theme.DomoluxSurface
 
+private val AtmosphericBackgroundBrush =
+  Brush.verticalGradient(
+    colors = listOf(Color(0xFF1A2233), DomoluxDeepNavy, DomoluxObsidian),
+  )
+
 @Composable
 fun DomoluxAtmosphericBackground(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
   Box(
-    modifier =
-      modifier
-        .fillMaxSize()
-        .background(
-          Brush.radialGradient(
-            colors = listOf(Color(0xFF1A2233), DomoluxDeepNavy, DomoluxObsidian),
-            radius = 1100f,
-          )
-        )
+    modifier = modifier.fillMaxSize().background(AtmosphericBackgroundBrush),
   ) {
     content()
   }
@@ -71,7 +68,6 @@ fun DomoluxBrandMark(
       shape = RoundedCornerShape(20.dp),
       color = DomoluxObsidian,
       border = BorderStroke(1.dp, DomoluxGold.copy(alpha = 0.45f)),
-      tonalElevation = 4.dp,
       modifier = Modifier.size(size),
     ) {
       Image(

@@ -65,8 +65,9 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
   private var lastError: String? = null
   private var cachedWebViewVersion = "Not initialized"
   private var lastIsLockTaskActive = false
+  private val cachedIsDeviceOwner: Boolean = KioskManager.isDeviceOwner(app)
 
-  private val _diagnostics = MutableStateFlow(buildDiagnosticsSnapshot())
+  private val _diagnostics = MutableStateFlow(buildDiagnosticsSnapshot(includePackageQueries = false))
   val diagnostics: StateFlow<DiagnosticSnapshot> = _diagnostics.asStateFlow()
 
   private val _loadUrlEvent = MutableStateFlow<LoadCommand?>(null)
@@ -77,7 +78,7 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
   init {
     viewModelScope.launch {
       networkMonitor.snapshot.collect { snap ->
-        _diagnostics.value = buildDiagnosticsSnapshot()
+        refreshDiagnosticsIfVisible()
         if (snap.hasNetwork && _screenState.value is PanelScreenState.Offline) {
           connectPanel(forceReload = true)
         }
@@ -90,9 +91,12 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun updateRuntimeEnvironment(webViewVersion: String, lockTaskActive: Boolean) {
+    val changed = cachedWebViewVersion != webViewVersion || lastIsLockTaskActive != lockTaskActive
     cachedWebViewVersion = webViewVersion
     lastIsLockTaskActive = lockTaskActive
-    _diagnostics.value = buildDiagnosticsSnapshot()
+    if (changed) {
+      refreshDiagnosticsIfVisible()
+    }
   }
 
   fun clearToast() {
@@ -158,7 +162,7 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
       )
     configStore.saveConfig(updated)
     _toastMessage.value = "Settings saved"
-    _diagnostics.value = buildDiagnosticsSnapshot()
+    refreshDiagnosticsIfVisible()
     if (reconnectAfterSave) {
       _showSettings.value = false
       reconnectAttempts = 0
@@ -169,7 +173,7 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
 
   fun openSettings() {
     _testResult.value = null
-    _diagnostics.value = buildDiagnosticsSnapshot()
+    _diagnostics.value = buildDiagnosticsSnapshot(includePackageQueries = true)
     _showSettings.value = true
   }
 
@@ -215,7 +219,7 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
         forceReload = forceReload,
         nonce = SystemClock.elapsedRealtimeNanos(),
       )
-    _diagnostics.value = buildDiagnosticsSnapshot()
+    refreshDiagnosticsIfVisible()
   }
 
   fun onWebProgressChanged(progress: Int) {
@@ -246,7 +250,7 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
     rendererRecoveryCount = 0
     lastError = null
     _screenState.value = PanelScreenState.Live(activeUrl = url)
-    _diagnostics.value = buildDiagnosticsSnapshot()
+    refreshDiagnosticsIfVisible()
   }
 
   fun refreshPanel() {
@@ -261,7 +265,7 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
         reason = description,
         retryInSeconds = AUTO_RETRY_INTERVAL_SECONDS,
       )
-    _diagnostics.value = buildDiagnosticsSnapshot()
+    refreshDiagnosticsIfVisible()
 
     retryJob?.cancel()
     retryJob =
@@ -281,20 +285,20 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
 
   fun onBlockedNavigation(url: String) {
     _toastMessage.value = "Blocked external navigation"
-    _diagnostics.value = buildDiagnosticsSnapshot()
+    refreshDiagnosticsIfVisible()
   }
 
   fun onJsConnectionState(state: String) {
     if (state == "connected") {
       reconnectAttempts = 0
     }
-    _diagnostics.value = buildDiagnosticsSnapshot()
+    refreshDiagnosticsIfVisible()
   }
 
   fun onRendererGone(didCrash: Boolean, resetWebView: () -> Unit) {
     retryJob?.cancel()
     rendererRecoveryCount++
-    _diagnostics.value = buildDiagnosticsSnapshot()
+    refreshDiagnosticsIfVisible()
     resetWebView()
     if (rendererRecoveryCount <= MAX_AUTO_RENDERER_RECOVERIES) {
       connectPanel(forceReload = true)
@@ -312,17 +316,25 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
     connectPanel(forceReload = true)
   }
 
-  private fun buildDiagnosticsSnapshot(): DiagnosticSnapshot {
+  private fun refreshDiagnosticsIfVisible() {
+    if (_showSettings.value) {
+      _diagnostics.value = buildDiagnosticsSnapshot(includePackageQueries = true)
+    }
+  }
+
+  private fun buildDiagnosticsSnapshot(includePackageQueries: Boolean): DiagnosticSnapshot {
     val runtime = Runtime.getRuntime()
     val usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L)
     val fullPanelUrl = UrlSecurityValidator.buildDomoluxUrl(configStore.config.value.panelUrl).orEmpty()
+    val isDefaultLauncher =
+      if (includePackageQueries) KioskManager.isDefaultHomeLauncher(app) else false
     return DiagnosticSnapshot(
       appVersion = BuildConfig.VERSION_NAME,
       panelUrl = fullPanelUrl,
       webViewVersion = cachedWebViewVersion,
-      isDeviceOwner = KioskManager.isDeviceOwner(app),
+      isDeviceOwner = cachedIsDeviceOwner,
       isLockTaskActive = lastIsLockTaskActive,
-      isDefaultLauncher = KioskManager.isDefaultHomeLauncher(app),
+      isDefaultLauncher = isDefaultLauncher,
       networkSnapshot = networkMonitor.snapshot.value,
       lastError = lastError,
       rendererRecoveries = rendererRecoveryCount,

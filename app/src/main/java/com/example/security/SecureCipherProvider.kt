@@ -29,24 +29,33 @@ class AndroidKeystoreCipherProvider : CipherProvider {
     private const val GCM_TAG_LENGTH_BITS = 128
   }
 
-  private fun getOrCreateKey(): SecretKey {
-    val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-    val existing = keyStore.getKey(KEY_ALIAS, null)
-    if (existing is SecretKey) return existing
+  @Volatile private var cachedKey: SecretKey? = null
 
-    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-    val spec =
-      KeyGenParameterSpec.Builder(
-          KEY_ALIAS,
-          KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-        )
-        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-        .setKeySize(256)
-        .setRandomizedEncryptionRequired(true)
-        .build()
-    generator.init(spec)
-    return generator.generateKey()
+  private fun getOrCreateKey(): SecretKey {
+    cachedKey?.let { return it }
+    synchronized(this) {
+      cachedKey?.let { return it }
+      val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+      val existing = keyStore.getKey(KEY_ALIAS, null)
+      if (existing is SecretKey) {
+        cachedKey = existing
+        return existing
+      }
+
+      val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+      val spec =
+        KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+          )
+          .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+          .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+          .setKeySize(256)
+          .setRandomizedEncryptionRequired(true)
+          .build()
+      generator.init(spec)
+      return generator.generateKey().also { cachedKey = it }
+    }
   }
 
   override fun encrypt(plaintext: String): String {

@@ -22,9 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.Web
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -173,7 +171,7 @@ private fun OnboardingFormCard(
         onValueChange = onPanelUrlChange,
         label = { Text(stringResource(R.string.field_panel_url)) },
         placeholder = { Text(stringResource(R.string.field_panel_url_hint)) },
-        leadingIcon = { Icon(Icons.Default.Web, contentDescription = null) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_web), contentDescription = null) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier.fillMaxWidth().testTag("onboarding_panel_url"),
@@ -186,12 +184,12 @@ private fun OnboardingFormCard(
       )
 
       if (testResult != null) {
-        val (tint, icon, message) =
+        val (tint, isSuccess, message) =
           when (testResult) {
             is ConnectionTestResult.Success ->
-              Triple(DomoluxSuccess, Icons.Default.CheckCircle, testResult.detail)
+              Triple(DomoluxSuccess, true, testResult.detail)
             is ConnectionTestResult.Failure ->
-              Triple(DomoluxError, Icons.Default.ErrorOutline, testResult.detail)
+              Triple(DomoluxError, false, testResult.detail)
           }
         Surface(
           shape = MaterialTheme.shapes.small,
@@ -203,7 +201,11 @@ private fun OnboardingFormCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(12.dp),
           ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            if (isSuccess) {
+              Icon(Icons.Default.CheckCircle, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            } else {
+              Icon(painterResource(R.drawable.ic_error_outline), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            }
             Spacer(modifier = Modifier.width(10.dp))
             Text(text = message, style = MaterialTheme.typography.bodySmall, color = tint)
           }
@@ -234,7 +236,7 @@ private fun OnboardingFormCard(
             Spacer(modifier = Modifier.width(8.dp))
             Text(stringResource(R.string.action_testing))
           } else {
-            Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_network_check), contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text(stringResource(R.string.action_test_connection))
           }

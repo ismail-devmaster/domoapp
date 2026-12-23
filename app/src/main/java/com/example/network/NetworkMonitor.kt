@@ -30,25 +30,29 @@ class NetworkMonitor(context: Context) {
       }
 
       override fun onLost(network: Network) {
-        _snapshot.value = readCurrentSnapshot()
+        _snapshot.value = NetworkSnapshot()
       }
 
       override fun onCapabilitiesChanged(
         network: Network,
         networkCapabilities: NetworkCapabilities,
       ) {
-        _snapshot.value = readCurrentSnapshot()
+        _snapshot.value = buildSnapshot(networkCapabilities)
       }
     }
 
   fun start() {
     if (registered) return
-    runCatching {
-        connectivityManager?.registerDefaultNetworkCallback(callback)
-        registered = true
-      }
-      .onFailure { registered = false }
-    _snapshot.value = readCurrentSnapshot()
+    val wasRegistered =
+      runCatching {
+          connectivityManager?.registerDefaultNetworkCallback(callback)
+          true
+        }
+        .getOrDefault(false)
+    registered = wasRegistered
+    if (wasRegistered) {
+      _snapshot.value = readCurrentSnapshot()
+    }
   }
 
   fun stop() {
@@ -61,6 +65,10 @@ class NetworkMonitor(context: Context) {
     val cm = connectivityManager ?: return NetworkSnapshot()
     val network = cm.activeNetwork ?: return NetworkSnapshot()
     val caps = cm.getNetworkCapabilities(network) ?: return NetworkSnapshot()
+    return buildSnapshot(caps)
+  }
+
+  private fun buildSnapshot(caps: NetworkCapabilities): NetworkSnapshot {
     val isWifiOrEth =
       caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
         caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)

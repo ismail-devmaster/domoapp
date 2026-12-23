@@ -13,8 +13,9 @@ class DomoluxApp : Application() {
   lateinit var configStore: SecureConfigStore
     private set
 
-  lateinit var connectionTester: ConnectionTester
-    private set
+  val connectionTester: ConnectionTester by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    ConnectionTester()
+  }
 
   lateinit var networkMonitor: NetworkMonitor
     private set
@@ -22,7 +23,6 @@ class DomoluxApp : Application() {
   override fun onCreate() {
     super.onCreate()
     configStore = SecureConfigStore(this)
-    connectionTester = ConnectionTester()
     networkMonitor = NetworkMonitor(this)
     networkMonitor.start()
   }

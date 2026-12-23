@@ -2,6 +2,7 @@ package com.example
 
 import android.content.ComponentCallbacks2
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -34,6 +35,9 @@ class MainActivity : ComponentActivity() {
 
   private var isIdleDimmed by mutableStateOf(false)
   private var idleDimJob: Job? = null
+  private var autoDimMinutes: Int = 0
+  private var lastInteractionElapsedMs: Long = 0L
+  private var isDefaultLauncherCached: Boolean = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -59,6 +63,10 @@ class MainActivity : ComponentActivity() {
         },
       )
 
+    val initialConfig = viewModel.config.value
+    autoDimMinutes = initialConfig.autoDimMinutes
+    isDefaultLauncherCached = KioskManager.isDefaultHomeLauncher(this)
+
     viewModel.updateRuntimeEnvironment(
       webViewVersion = webViewController.webViewVersion(),
       lockTaskActive = KioskManager.isLockTaskActive(this),
@@ -70,7 +78,7 @@ class MainActivity : ComponentActivity() {
         override fun handleOnBackPressed() {
           if (viewModel.showSettings.value) {
             viewModel.closeSettings()
-          } else if (!KioskManager.isDefaultHomeLauncher(this@MainActivity)) {
+          } else if (!isDefaultLauncherCached) {
             KioskManager.setLockTaskMode(this@MainActivity, false)
             finish()
           }
@@ -87,10 +95,12 @@ class MainActivity : ComponentActivity() {
       LaunchedEffect(
         config.keepScreenAwake,
         config.brightnessPercent,
+        config.autoDimMinutes,
         config.orientationMode,
         config.lockTaskEnabled,
         isIdleDimmed,
       ) {
+        autoDimMinutes = config.autoDimMinutes
         KioskManager.applyKeepScreenAwake(this@MainActivity, config.keepScreenAwake)
         KioskManager.applyBrightness(
           this@MainActivity,
@@ -98,15 +108,21 @@ class MainActivity : ComponentActivity() {
           dimmed = isIdleDimmed,
         )
         KioskManager.applyOrientation(this@MainActivity, config.orientationMode)
-        val lockTaskActive = KioskManager.isLockTaskActive(this@MainActivity)
-        if (config.lockTaskEnabled != lockTaskActive) {
+        val currentLockTask = KioskManager.isLockTaskActive(this@MainActivity)
+        if (config.lockTaskEnabled != currentLockTask) {
           KioskManager.setLockTaskMode(this@MainActivity, config.lockTaskEnabled)
         }
+        val updatedLockTask =
+          if (config.lockTaskEnabled != currentLockTask) {
+            KioskManager.isLockTaskActive(this@MainActivity)
+          } else {
+            currentLockTask
+          }
         viewModel.updateRuntimeEnvironment(
           webViewVersion = webViewController.webViewVersion(),
-          lockTaskActive = KioskManager.isLockTaskActive(this@MainActivity),
+          lockTaskActive = updatedLockTask,
         )
-        resetIdleTimer()
+        scheduleIdleDimIfNeeded()
       }
 
       DomoluxSmartPanelTheme {
@@ -116,7 +132,8 @@ class MainActivity : ComponentActivity() {
           isIdleDimmed = isIdleDimmed,
           onWakeFromDim = {
             isIdleDimmed = false
-            resetIdleTimer()
+            lastInteractionElapsedMs = SystemClock.elapsedRealtime()
+            scheduleIdleDimIfNeeded()
           },
           onOpenHomeSettings = {
             KioskManager.openHomeSettings(this@MainActivity)
@@ -135,7 +152,10 @@ class MainActivity : ComponentActivity() {
       if (isIdleDimmed) {
         isIdleDimmed = false
       }
-      resetIdleTimer()
+      if (autoDimMinutes > 0) {
+        lastInteractionElapsedMs = SystemClock.elapsedRealtime()
+        scheduleIdleDimIfNeeded()
+      }
     }
     return super.dispatchTouchEvent(ev)
   }
@@ -149,8 +169,10 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
+    isDefaultLauncherCached = KioskManager.isDefaultHomeLauncher(this)
     webViewController.onResume()
-    resetIdleTimer()
+    lastInteractionElapsedMs = SystemClock.elapsedRealtime()
+    scheduleIdleDimIfNeeded()
   }
 
   override fun onPause() {
@@ -162,7 +184,8 @@ class MainActivity : ComponentActivity() {
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
     if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-      webViewController.clearCache()
+      // Only free HTTP cache under RAM pressure so domolux.html localStorage/cookies stay intact.
+      webViewController.clearHttpCache()
     }
   }
 
@@ -172,17 +195,30 @@ class MainActivity : ComponentActivity() {
     super.onDestroy()
   }
 
-  private fun resetIdleTimer() {
-    idleDimJob?.cancel()
-    val minutes = viewModel.config.value.autoDimMinutes
+  private fun scheduleIdleDimIfNeeded() {
+    val minutes = autoDimMinutes
     if (minutes <= 0) {
+      idleDimJob?.cancel()
+      idleDimJob = null
       isIdleDimmed = false
       return
     }
+    if (idleDimJob?.isActive == true) return
+    val timeoutMs = minutes * 60_000L
+    if (lastInteractionElapsedMs == 0L) {
+      lastInteractionElapsedMs = SystemClock.elapsedRealtime()
+    }
     idleDimJob =
       lifecycleScope.launch {
-        delay(minutes * 60_000L)
-        isIdleDimmed = true
+        while (true) {
+          val elapsed = SystemClock.elapsedRealtime() - lastInteractionElapsedMs
+          val remaining = timeoutMs - elapsed
+          if (remaining <= 0L) {
+            isIdleDimmed = true
+            break
+          }
+          delay(remaining)
+        }
       }
   }
 }

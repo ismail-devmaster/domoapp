@@ -79,7 +79,14 @@ fun DomoluxPanelRoot(
   var firstTapTimeMs by remember { mutableLongStateOf(0L) }
   val settingsTriggerDesc = stringResource(R.string.cd_settings_trigger)
 
-  Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+  val rootModifier =
+    if (screenState is PanelScreenState.Live) {
+      Modifier.fillMaxSize()
+    } else {
+      Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+    }
+
+  Box(modifier = rootModifier) {
     if (config.isConfigured && screenState !is PanelScreenState.Onboarding) {
       AndroidView(
         factory = {
