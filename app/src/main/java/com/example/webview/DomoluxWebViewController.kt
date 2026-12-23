@@ -100,7 +100,7 @@ class DomoluxWebViewController(
       javaScriptEnabled = true
       domStorageEnabled = true
       databaseEnabled = true
-      cacheMode = WebSettings.LOAD_DEFAULT
+      cacheMode = WebSettings.LOAD_NO_CACHE
 
       useWideViewPort = true
       loadWithOverviewMode = true
@@ -169,7 +169,13 @@ class DomoluxWebViewController(
       return
     }
     lastLoadedUrl = targetUrl
-    view.loadUrl(targetUrl)
+    if (forceReload) {
+      view.stopLoading()
+    }
+    // Clear HTTP cache only so localStorage and cookies inside domolux.html remain intact.
+    view.clearCache(true)
+    val requestUrl = if (forceReload) appendCacheBuster(targetUrl) else targetUrl
+    view.loadUrl(requestUrl, NO_CACHE_HEADERS)
   }
 
   fun onResume() {
@@ -219,5 +225,23 @@ class DomoluxWebViewController(
 
   companion object {
     const val BRIDGE_NAME = "DomoluxPanel"
+
+    internal val NO_CACHE_HEADERS: Map<String, String> =
+      mapOf(
+        "Cache-Control" to "no-cache, no-store, must-revalidate",
+        "Pragma" to "no-cache",
+        "Expires" to "0",
+      )
+
+    internal fun appendCacheBuster(
+      url: String,
+      timestamp: Long = System.currentTimeMillis(),
+    ): String {
+      val hashIndex = url.indexOf('#')
+      val base = if (hashIndex >= 0) url.substring(0, hashIndex) else url
+      val fragment = if (hashIndex >= 0) url.substring(hashIndex) else ""
+      val separator = if (base.contains('?')) "&" else "?"
+      return "${base}${separator}_domolux_ts=${timestamp}${fragment}"
+    }
   }
 }

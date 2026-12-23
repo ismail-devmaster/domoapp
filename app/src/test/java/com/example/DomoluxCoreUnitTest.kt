@@ -2,6 +2,7 @@ package com.example
 
 import com.example.security.UrlSecurityValidator
 import com.example.ui.PanelViewModel
+import com.example.webview.DomoluxWebViewController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,5 +85,20 @@ class DomoluxCoreUnitTest {
   fun `offline auto retry interval is 10 seconds`() {
     assertEquals(10, PanelViewModel.AUTO_RETRY_INTERVAL_SECONDS)
     assertEquals(10_000L, PanelViewModel.AUTO_RETRY_INTERVAL_MS)
+  }
+
+  @Test
+  fun `appendCacheBuster adds timestamp cleanly with query and fragment`() {
+    val plain = "http://192.168.1.50:8123/local/domolux/domolux.html"
+    assertEquals(
+      "http://192.168.1.50:8123/local/domolux/domolux.html?_domolux_ts=12345",
+      DomoluxWebViewController.appendCacheBuster(plain, 12345L),
+    )
+
+    val withQueryAndFragment = "https://ha.example.com/local/domolux/domolux.html?v=1#home"
+    assertEquals(
+      "https://ha.example.com/local/domolux/domolux.html?v=1&_domolux_ts=99#home",
+      DomoluxWebViewController.appendCacheBuster(withQueryAndFragment, 99L),
+    )
   }
 }
