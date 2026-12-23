@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.os.SystemClock
 import android.view.ViewGroup
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -9,6 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -149,6 +155,29 @@ fun DomoluxPanelRoot(
                 }
               }
         )
+
+        // Subtle manual Refresh button so users can reload Domolux anytime with one tap
+        Surface(
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.62f),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+          modifier =
+            Modifier.align(Alignment.BottomEnd)
+              .padding(16.dp)
+              .size(48.dp),
+        ) {
+          IconButton(
+            onClick = viewModel::refreshPanel,
+            modifier = Modifier.fillMaxSize().testTag("live_refresh_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Default.Refresh,
+              contentDescription = stringResource(R.string.cd_refresh_panel),
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(22.dp),
+            )
+          }
+        }
       }
     }
 

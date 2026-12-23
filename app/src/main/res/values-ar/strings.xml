@@ -44,5 +44,6 @@
     <string name="orientation_auto">تلقائي</string>
     <string name="cd_brand_logo">شعار Domolux Smart Panel</string>
     <string name="cd_settings_trigger">منطقة فتح إعدادات اللوحة</string>
+    <string name="cd_refresh_panel">تحديث اللوحة</string>
     <string name="cd_back">رجوع</string>
 </resources>

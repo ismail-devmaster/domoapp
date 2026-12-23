@@ -47,5 +47,6 @@
     <string name="orientation_auto">Automatic</string>
     <string name="cd_brand_logo">Domolux Smart Panel logo</string>
     <string name="cd_settings_trigger">Hidden panel settings area</string>
+    <string name="cd_refresh_panel">Refresh panel</string>
     <string name="cd_back">Navigate back</string>
 </resources>

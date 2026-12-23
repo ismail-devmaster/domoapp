@@ -249,22 +249,32 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
     _diagnostics.value = buildDiagnosticsSnapshot()
   }
 
+  fun refreshPanel() {
+    connectPanel(forceReload = true)
+  }
+
   fun onWebMainFrameError(errorCode: Int, description: String) {
     reconnectAttempts++
     lastError = description
-    val delayMs = computeBackoffMs(reconnectAttempts)
-    val retrySeconds = (delayMs / 1000L).toInt().coerceAtLeast(3)
     _screenState.value =
       PanelScreenState.Offline(
         reason = description,
-        retryInSeconds = retrySeconds,
+        retryInSeconds = AUTO_RETRY_INTERVAL_SECONDS,
       )
     _diagnostics.value = buildDiagnosticsSnapshot()
 
     retryJob?.cancel()
     retryJob =
       viewModelScope.launch {
-        delay(delayMs)
+        for (remaining in AUTO_RETRY_INTERVAL_SECONDS downTo 1) {
+          val current = _screenState.value
+          if (current is PanelScreenState.Offline) {
+            _screenState.value = current.copy(retryInSeconds = remaining)
+          } else {
+            return@launch
+          }
+          delay(1_000L)
+        }
         connectPanel(forceReload = true)
       }
   }
@@ -328,10 +338,7 @@ class PanelViewModel(application: Application) : AndroidViewModel(application) {
 
   companion object {
     private const val MAX_AUTO_RENDERER_RECOVERIES = 3
-
-    fun computeBackoffMs(attempt: Int): Long {
-      val clamped = attempt.coerceIn(1, 5)
-      return (3_000L * (1L shl (clamped - 1))).coerceAtMost(45_000L)
-    }
+    const val AUTO_RETRY_INTERVAL_SECONDS = 10
+    const val AUTO_RETRY_INTERVAL_MS = AUTO_RETRY_INTERVAL_SECONDS * 1_000L
   }
 }

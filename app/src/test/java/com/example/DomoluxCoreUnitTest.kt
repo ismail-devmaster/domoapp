@@ -81,12 +81,8 @@ class DomoluxCoreUnitTest {
   }
 
   @Test
-  fun `exponential backoff is bounded`() {
-    assertEquals(3_000L, PanelViewModel.computeBackoffMs(1))
-    assertEquals(6_000L, PanelViewModel.computeBackoffMs(2))
-    assertEquals(12_000L, PanelViewModel.computeBackoffMs(3))
-    assertEquals(24_000L, PanelViewModel.computeBackoffMs(4))
-    assertEquals(45_000L, PanelViewModel.computeBackoffMs(5))
-    assertEquals(45_000L, PanelViewModel.computeBackoffMs(20))
+  fun `offline auto retry interval is 10 seconds`() {
+    assertEquals(10, PanelViewModel.AUTO_RETRY_INTERVAL_SECONDS)
+    assertEquals(10_000L, PanelViewModel.AUTO_RETRY_INTERVAL_MS)
   }
 }
